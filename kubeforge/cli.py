@@ -1,6 +1,9 @@
 import typer
 import yaml
 import subprocess
+from kubeforge.providers.vps_kubeadm import (
+    run_vps_kubeadm_init,
+)
 from kubeforge.providers.vps import (
     restore_vps_containerd,
     validate_containerd_backup_path,
@@ -328,6 +331,73 @@ def vps_prepare_plan(
         typer.echo(f"{number}. {step}")
 
     typer.echo("\nPlan only. No changes were made.")
+
+@vps_app.command("bootstrap")
+def vps_bootstrap(
+    host: str = typer.Option(..., "--host"),
+    user: str = typer.Option(..., "--user"),
+    api_address: str = typer.Option(..., "--api-address"),
+    port: int = typer.Option(22, "--port"),
+    pod_cidr: str = typer.Option(
+        "10.244.0.0/16", "--pod-cidr"
+    ),
+    kubernetes_version: str = typer.Option(
+        "v1.37.3", "--kubernetes-version"
+    ),
+    execute: bool = typer.Option(
+        False, "--execute"
+    ),
+):
+    typer.echo(f"Target: {user}@{host}:{port}")
+    typer.echo(f"API address: {api_address}")
+
+    if execute:
+        typer.secho(
+            "This will initialize a Kubernetes Control Plane.",
+            fg=typer.colors.YELLOW,
+        )
+
+        if not typer.confirm(
+            "Continue?",
+            default=False,
+        ):
+            typer.echo("Operation cancelled.")
+            raise typer.Exit()
+
+    try:
+        run_vps_kubeadm_init(
+            host=host,
+            user=user,
+            api_address=api_address,
+            port=port,
+            pod_cidr=pod_cidr,
+            kubernetes_version=kubernetes_version,
+            execute=execute,
+            confirmed=execute,
+        )
+
+    except (
+        ValueError,
+        RuntimeError,
+        OSError,
+        subprocess.CalledProcessError,
+    ) as error:
+        typer.secho(
+            f"Bootstrap failed: {error}",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1) from None
+
+    if execute:
+        typer.secho(
+            "Control Plane initialization completed.",
+            fg=typer.colors.GREEN,
+        )
+    else:
+        typer.secho(
+            "Bootstrap dry-run completed.",
+            fg=typer.colors.GREEN,
+        )
 
 if __name__ == "__main__":
     app()
