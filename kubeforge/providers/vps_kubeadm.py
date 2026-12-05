@@ -112,4 +112,3 @@ def run_vps_kubeadm_init(
         ],
         check=True,
     )
-
