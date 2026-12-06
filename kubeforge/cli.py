@@ -1,6 +1,7 @@
 import typer
 import yaml
 import subprocess
+from kubeforge.providers.vps_cni import show_vps_cni_status
 from kubeforge.providers.vps_kubeadm import (
     run_vps_kubeadm_init,
 )
@@ -398,6 +399,30 @@ def vps_bootstrap(
             "Bootstrap dry-run completed.",
             fg=typer.colors.GREEN,
         )
+
+@vps_app.command("cni-status")
+def vps_cni_status(
+    host: str = typer.Option(..., "--host"),
+    user: str = typer.Option(..., "--user"),
+    port: int = typer.Option(22, "--port"),
+):
+    try:
+        show_vps_cni_status(
+            host=host,
+            user=user,
+            port=port,
+        )
+
+    except (
+        ValueError,
+        OSError,
+        subprocess.CalledProcessError,
+    ) as error:
+        typer.secho(
+            f"CNI inspection failed: {error}",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1) from None
 
 if __name__ == "__main__":
     app()
