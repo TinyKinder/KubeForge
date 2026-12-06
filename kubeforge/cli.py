@@ -1,7 +1,11 @@
 import typer
 import yaml
 import subprocess
-from kubeforge.providers.vps_cni import show_vps_cni_status
+from kubeforge.providers.vps_cni import (
+    show_vps_cni_status,
+    get_vps_cni_state,
+    install_vps_flannel,
+)
 from kubeforge.providers.vps_kubeadm import (
     run_vps_kubeadm_init,
 )
@@ -423,6 +427,83 @@ def vps_cni_status(
             fg=typer.colors.RED,
         )
         raise typer.Exit(code=1) from None
+
+@vps_app.command("cni-plan")
+def vps_cni_plan(
+    host: str = typer.Option(..., "--host"),
+    user: str = typer.Option(..., "--user"),
+    port: int = typer.Option(22, "--port"),
+):
+    try:
+        state = get_vps_cni_state(host, user, port)
+
+    except (
+        ValueError,
+        RuntimeError,
+        OSError,
+    ) as error:
+        typer.secho(
+            f"CNI check failed: {error}",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1) from None
+
+    typer.echo(f"Node: {user}@{host}:{port}")
+    typer.echo(f"CNI state: {state}")
+
+    if state == "FLANNEL_PRESENT":
+        typer.echo("Flannel already exists. No installation needed.")
+
+    elif state == "INSTALLABLE":
+        typer.echo("No CNI detected. Flannel installation can be planned.")
+
+    else:
+        typer.secho(
+            "Existing or incomplete network setup. Installation blocked.",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1)
+
+@vps_app.command("cni-install")
+def vps_cni_install(
+    host: str = typer.Option(..., "--host"),
+    user: str = typer.Option(..., "--user"),
+    manifest: str = typer.Option(
+        "manifests/kube-flannel-v0.28.11.yml",
+        "--manifest",
+    ),
+    port: int = typer.Option(22, "--port"),
+    execute: bool = typer.Option(False, "--execute"),
+):
+    if execute and not typer.confirm(
+        f"Install Flannel on {host}?",
+        default=False,
+    ):
+        typer.echo("Cancelled.")
+        raise typer.Exit()
+
+    try:
+        result = install_vps_flannel(
+            host=host,
+            user=user,
+            manifest_path=manifest,
+            port=port,
+            execute=execute,
+            confirmed=execute,
+        )
+    except (
+        ValueError,
+        RuntimeError,
+        OSError,
+        subprocess.CalledProcessError,
+    ) as error:
+        typer.secho(
+            f"CNI installation failed: {error}",
+            fg=typer.colors.RED,
+        )
+        raise typer.Exit(code=1) from None
+
+    typer.echo(f"CNI result: {result}")
 
 if __name__ == "__main__":
     app()
